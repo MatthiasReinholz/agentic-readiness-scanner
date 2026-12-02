@@ -37,7 +37,7 @@ function summary(config: AppConfig): string {
   const monitoring = config.monitoring.provider !== null;
   return [
     '- **Public pages only.** A scan reads what any visitor of a store can see. It never signs in, never fills in a form and never buys anything.',
-    `- **It says who it is.** Every request carries the user agent \`AgenticReadinessScanner\` and follows the store's robots.txt. At most ${config.scanBudget} requests per scan, and one new scan per site every ${every(config.targetCooldownSeconds)}.`,
+    `- **It says who it is.** Every request carries the user agent \`AgenticReadinessScanner\`${config.webBotAuth ? ', signed so bot protection can verify it,' : ''} and follows the store's robots.txt. At most ${config.scanBudget} requests per scan, and one new scan per site every ${every(config.targetCooldownSeconds)}.`,
     `- **Root URLs become public profiles.** Scanning \`https://example.com/\` publishes its report at \`/sites/example.com\`, kept ${config.retentionDays} days. A short history of each site's results is kept without an end date.`,
     '- **Scans of a path or query are not saved.** Their result goes to you only. While such a scan runs in steps, the server keeps its progress until the result reaches you, two hours at most.',
     '- **No cookies, no tracking.** No analytics, no ads, no third-party scripts or fonts. We do not see or store your IP address, and we do not record who started a scan.',
@@ -79,7 +79,7 @@ The Agentic Readiness Scanner is an experiment by [${AUTHOR.name}](${AUTHOR.url}
 A scan starts from the URL you enter and reads public resources of that store: the home page, robots.txt, the sitemaps, a few product pages it picks, the pages behind policy links (returns, shipping, privacy, terms, contact, imprint), files under \`/.well-known/\`, \`/llms.txt\`, and public store APIs and feeds where the platform offers them.
 
 - Every request carries the user agent \`AgenticReadinessScanner\` with a link to the source code. The scanner never pretends to be a browser or another crawler.
-- It reads robots.txt right after the home page and fetches nothing that robots.txt disallows for its user agent.
+${config.webBotAuth ? `- Every request is also signed with [Web Bot Auth](https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/), with the public key published at [\`${config.baseUrl}/.well-known/http-message-signatures-directory\`](${config.baseUrl}/.well-known/http-message-signatures-directory). A store's bot protection can check that a request really comes from this scanner. The signature proves the user agent; it never changes it.\n` : ''}- It reads robots.txt right after the home page and fetches nothing that robots.txt disallows for its user agent.
 - Requests go one after another, with a pause between them that grows when a store answers 429 Too Many Requests.
 - A scan sends at most ${config.scanBudget} requests, redirects and retries included. On this site it runs in steps of up to ${stepSeconds} seconds, at most ${config.scanMaxSteps} steps and ${activeMinutes} minutes of active scanning.
 - It never signs in, submits a form, adds to a cart, starts a checkout or pays.
@@ -129,7 +129,7 @@ The app and its database run on [Spacefast](https://spacefast.com/), which proce
 
 - A profile shows only what the store's public pages show to an honest automated client.
 - To keep the scanner out, disallow its user agent in robots.txt (\`User-agent: AgenticReadinessScanner\` with \`Disallow: /\`). Scans then read only the home page and robots.txt, and report that the rest is disallowed.
-- To have a profile removed, ask through the contact above.
+${config.webBotAuth ? `- To let the scanner through bot protection that verifies signed agents, such as Cloudflare or DataDome, allow the signed agent whose key directory is \`${config.baseUrl}/.well-known/http-message-signatures-directory\`. Nothing else about your protection changes.\n` : ''}- To have a profile removed, ask through the contact above.
 
 ## Your rights
 

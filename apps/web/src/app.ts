@@ -37,8 +37,11 @@ import {
  */
 const MONITOR_REUSE_SECONDS = 36 * 3600;
 import { isRootInput } from './scan-scope.js';
+import type { HostedWebBotAuth } from './web-bot-auth.js';
 
 export interface AppDependencies extends ScanDependencies {
+  /** The scanner's Web Bot Auth identity, whose key directory the app serves. */
+  webBotAuth?: HostedWebBotAuth;
   /** Monitoring needs both a store and a mailer, and a mail provider in the config. */
   monitors?: MonitorStore;
   mailer?: Mailer;
@@ -246,6 +249,9 @@ export function createApp(deps: AppDependencies): Hono {
   app.get('/privacy', (c) => c.redirect(DATA_PROCESSING_PATH, 301));
 
   app.route('/', createKnowledgeRoutes(config));
+
+  // The key directory that lets sites verify the scanner's signed requests (decision 0022).
+  deps.webBotAuth?.route(app);
 
   app.get('/.well-known/security.txt', (c) =>
     c.text(
