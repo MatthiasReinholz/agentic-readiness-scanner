@@ -43,10 +43,12 @@ export interface SitemapSummary {
  * - `holding_page`: a maintenance or holding page the site serves for every URL (robots.txt
  *   answers with the same page),
  * - `cross_site_redirect`: it redirected to another registrable domain,
+ * - `no_response`: it sent no answer before the request timed out, which a site that is
+ *   down and a bot manager that drops requests without answering look the same,
  * - `consent_gate`: it redirected to a consent, cookie or region gate.
  */
 export type HomeBlockedKind =
-  'refused' | 'challenge' | 'holding_page' | 'cross_site_redirect' | 'consent_gate';
+  'refused' | 'challenge' | 'holding_page' | 'cross_site_redirect' | 'consent_gate' | 'no_response';
 
 /** How the home page refused the scanner, when it did; the rest of the scan is then moot. */
 export interface HomeBlocked {

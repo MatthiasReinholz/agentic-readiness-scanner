@@ -517,3 +517,48 @@ describe('wall-clock deadline', () => {
     await expect(fetcher.fetch('https://shop.example/b')).rejects.toThrow(/time budget/);
   });
 });
+
+describe('a server that never answers', () => {
+  /** Accepts the request and never answers, as a host that drops it silently does. */
+  const silent: FetchLike = (_input, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        reject(init.signal?.reason as Error);
+      });
+    });
+
+  it('marks the failure as timed out and still retries once when the scan is not stepped', async () => {
+    const fetcher = new BudgetedFetcher({ minIntervalMs: 0, timeoutMs: 30, fetch: silent });
+    const response = await fetcher.fetch('https://shop.example/');
+    expect(response).toMatchObject({ status: 0, timedOut: true, retried: true });
+    expect(response.error).toMatch(/TimeoutError/);
+    expect(fetcher.requestCount).toBe(2);
+  });
+
+  it('finishes within the step instead of being cut off and sent again next step', async () => {
+    // A 100 ms timeout in a 180 ms step: the retry would get far less than its timeout,
+    // be cut by the step's end, and the request would start over in every later step.
+    const fetcher = new BudgetedFetcher({
+      minIntervalMs: 0,
+      timeoutMs: 100,
+      stepDeadlineMs: 180,
+      fetch: silent,
+    });
+    const response = await fetcher.fetch('https://shop.example/');
+    expect(response).toMatchObject({ status: 0, timedOut: true });
+    expect(response.retried).toBeUndefined();
+    expect(fetcher.requestCount).toBe(1);
+    expect(fetcher.failures).toHaveLength(1);
+    expect(fetcher.failures[0]?.reason).toMatch(/TimeoutError/);
+  });
+
+  it('does not call a refused connection a timeout', async () => {
+    const fetcher = new BudgetedFetcher({
+      minIntervalMs: 0,
+      fetch: () => Promise.reject(new TypeError('fetch failed', { cause: 'ECONNREFUSED' })),
+    });
+    const response = await fetcher.fetch('https://shop.example/');
+    expect(response.status).toBe(0);
+    expect(response.timedOut).toBeUndefined();
+  });
+});

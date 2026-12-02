@@ -242,7 +242,11 @@ function classifyResponse(response: FetchedResponse, early = true): FetchVerdict
 }
 
 /** Home-page reasons under which the scan says nothing about how the store treats honest clients. */
-const UNJUDGEABLE_HOME: ReadonlySet<string> = new Set(['holding_page', 'cross_site_redirect']);
+const UNJUDGEABLE_HOME: ReadonlySet<string> = new Set([
+  'holding_page',
+  'cross_site_redirect',
+  'no_response',
+]);
 
 export const honestFetchNotBlocked = defineCheck('A2.4', async ({ target, fetcher }) => {
   const user_agent =
@@ -252,15 +256,16 @@ export const honestFetchNotBlocked = defineCheck('A2.4', async ({ target, fetche
   const homeGate = target.blocked;
   if (homeGate?.kind !== undefined && UNJUDGEABLE_HOME.has(homeGate.kind)) {
     const detail = homeGate.detail ?? 'the home page could not be evaluated';
-    return skip(
-      'error',
-      `${detail.charAt(0).toUpperCase()}${detail.slice(1)}, so whether the store blocks honest clients could not be judged`,
-      {
-        user_agent,
-        home: { status: target.home.status, final_url: target.home.finalUrl },
-        reason: homeGate.kind,
-      },
-    );
+    // No answer is not a refusal: from another network the same store may answer at once.
+    const next =
+      homeGate.kind === 'no_response'
+        ? '. So whether the store blocks honest clients could not be judged. Scan again later, or run the command-line scanner from another network'
+        : ', so whether the store blocks honest clients could not be judged';
+    return skip('error', `${detail.charAt(0).toUpperCase()}${detail.slice(1)}${next}`, {
+      user_agent,
+      home: { status: target.home.status, final_url: target.home.finalUrl },
+      reason: homeGate.kind,
+    });
   }
   // The pages an agent must reach to use the store at all: home, robots.txt and the
   // product pages. A refusal there is a block. The policy pages matter too, but one of them

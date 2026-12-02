@@ -284,3 +284,47 @@ describe('resumable scans', () => {
     expect(messages.every((message) => !message.includes('time budget'))).toBe(true);
   });
 });
+
+describe('a store that never answers', () => {
+  /** Accepts every request and never answers, as a host that drops requests silently does. */
+  const silent: FetchLike = (_input, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        reject(init.signal?.reason as Error);
+      });
+    });
+
+  it('ends in the first step with a report that says the home page did not answer', async () => {
+    const started = Date.now();
+    const { result, steps } = await stepped('https://silent.example/', {
+      fetch: silent,
+      timeoutMs: 100,
+      minIntervalMs: 0,
+      stepDeadlineMs: 180,
+    });
+    expect(steps).toBe(1);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    // One request: the home page. Nothing else is asked of a host that does not answer.
+    expect(result.requests).toBe(1);
+    // Nothing about the store was learned, so Level 1 is not decided rather than failed.
+    expect(result.level.value).toBe(0);
+    expect(result.level.undetermined).toEqual(['A1.1', 'A2.2', 'A2.4', 'A3.2']);
+    const honest = result.results.find((item) => item.id === 'A2.4');
+    expect(honest).toMatchObject({ verdict: 'skip', skip_reason: 'error' });
+    expect(honest?.message).toMatch(/^The home page sent no answer within \d+ s\./);
+    expect(honest?.message).toContain('Scan again later, or run the command-line scanner');
+    expect(result.warnings[0]).toMatch(/bot protection may drop requests/);
+    const rest = result.results.filter((item) => item.id !== 'A2.4' && item.applies);
+    expect(rest.every((item) => item.verdict === 'skip')).toBe(true);
+  });
+
+  it('still calls a name that does not resolve unreachable', async () => {
+    await expect(
+      scan('https://no-such-host.example/', {
+        fetch: () =>
+          Promise.reject(new TypeError('fetch failed', { cause: 'getaddrinfo ENOTFOUND' })),
+        minIntervalMs: 0,
+      }),
+    ).rejects.toThrow(/not reachable/);
+  });
+});

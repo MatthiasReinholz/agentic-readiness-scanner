@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **A store whose home page never answers gets a report within one step instead of a timeout error after a minute.** Some bot managers drop requests from the hosted scanner's network without answering, while answering other networks at once (coop.ch answers a local scan with a DataDome 403 in under a second, and the hosted scanner not at all). The request waited its timeout, its retry was cut off by the end of the step and sent again in the next one, and the scan ended after about 64 seconds with "not reachable: TimeoutError". Now:
+  - In a stepped scan, a retry that cannot get its full timeout before the step ends is skipped. The first attempt's failure stands, so an unanswered request finishes in one step instead of restarting in each.
+  - A home page that sent nothing before the timeout is reported, not thrown. The scan asks nothing more of the host. A2.4 is not evaluated and says the site may be down or may be dropping the scanner's requests, and the level reads "Not decided yet". A failed DNS lookup or a refused connection is still "not reachable".
+  - Fetched responses record `timedOut` when the server sent nothing before the request's own timeout.
+
 ## [0.19.1] - 2026-12-02
 
 ### Security

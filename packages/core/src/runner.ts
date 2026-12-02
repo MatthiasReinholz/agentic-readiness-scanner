@@ -127,6 +127,8 @@ const ROBOTS_CHECKS: ReadonlySet<string> = new Set(['A2.1', 'A2.2', 'A2.3', 'A2.
 const SITEMAP_CHECKS: ReadonlySet<string> = new Set(['A1.2', 'A1.3', 'A1.7']);
 
 function runsWhenHomeBlocked(id: string, target: Target): boolean {
+  // A host that sent no answer was asked nothing more: only A2.4 says so.
+  if (target.blocked?.kind === 'no_response') return id === 'A2.4';
   // A2.14 reads the headers of the refusal itself: who refused is what the owner needs.
   if (id === 'A1.1' || id === 'A2.4' || id === 'A2.14') return true;
   // "every crawler may read the page" would be false comfort when robots.txt was refused too.
@@ -207,9 +209,12 @@ export async function runChecks(options: RunOptions): Promise<RunOutput> {
     // absence of things the scanner never saw.
     if (target.blocked && !runsWhenHomeBlocked(definition.id, target)) {
       // A refusal, a challenge or a consent gate is what agents meet: a finding. A holding
-      // page or a redirect to another site says nothing about the store: not evaluated.
+      // page, a redirect to another site or no answer at all says nothing about the store:
+      // not evaluated.
       const sceneOnly =
-        target.blocked.kind === 'holding_page' || target.blocked.kind === 'cross_site_redirect';
+        target.blocked.kind === 'holding_page' ||
+        target.blocked.kind === 'cross_site_redirect' ||
+        target.blocked.kind === 'no_response';
       record(definition, {
         verdict: 'skip',
         skipReason: sceneOnly ? 'error' : 'dependency_failed',
