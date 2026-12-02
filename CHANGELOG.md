@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-02
+
 ### Security
 
 - **hono 4.13.17 and @hono/node-server 2.1.6** in the hosted scanner fix advisories for middleware that `mount()`, the RegExpRouter or a backslash in the path could bypass, `csrf()` missing hyperlink-auditing requests, form validation skipped for multipart bodies, an HTML injection in the `css` helper, and a crash on a reset socket during a WebSocket upgrade.
