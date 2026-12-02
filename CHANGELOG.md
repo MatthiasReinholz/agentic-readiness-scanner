@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+
+- **hono 4.13.17 and @hono/node-server 2.1.6** in the hosted scanner fix advisories for middleware that `mount()`, the RegExpRouter or a backslash in the path could bypass, `csrf()` missing hyperlink-auditing requests, form validation skipped for multipart bodies, an HTML injection in the `css` helper, and a crash on a reset socket during a WebSocket upgrade.
+- **fast-xml-parser 5.12.1** in `@agentic-readiness/core` and `@agentic-readiness/cli` fixes two denial-of-service advisories: quadratic CPU use on unterminated stop-node tags, and a quadratic-time attribute scan in its XML validator.
+- **minimatch 11.0.10 and cross-spawn 7.1.2** in the development tooling fix quadratic compile time for long wildcard patterns and command injection when spawning batch files on Windows. Neither ships in a package.
+
+### Changed
+
+- **Dependabot skips major upgrades of Tailwind, TypeScript and @types/node.** They need a deliberate change: decision 0008 holds Tailwind at 3.4, TypeScript 7 is a new compiler, and the packages require Node 24. Minor and patch updates still arrive.
+- **The catalog's ceiling refinement uses Zod 4's `error` option** instead of the deprecated `message`. Behaviour is unchanged.
+- CI actions updated (pnpm/action-setup 6.1.1, CodeQL 4.39.5, dependency-review 5.0.1), still pinned to full commit SHAs.
+
 ## [0.19.0] - 2026-11-13
 
 ### Added
