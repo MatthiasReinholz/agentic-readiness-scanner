@@ -292,7 +292,13 @@ function headersToRecord(headers: Headers): Record<string, string> {
 }
 
 /** One attempt at one hop: either the platform fetch threw, or a response with its body read. */
-type Attempt = { error: unknown; timedOut: boolean } | { response: Response; read: ReadBody };
+/**
+ * One attempt at one URL. `ms` is the time from sending the request to having its answer
+ * (or giving up), without the politeness wait before it.
+ */
+type Attempt =
+  | { error: unknown; timedOut: boolean; ms: number }
+  | { response: Response; read: ReadBody; ms: number };
 
 /**
  * A Fetcher backed by the platform fetch. Enforces the scan budget and URL policy,
@@ -542,19 +548,22 @@ export class BudgetedFetcher implements Fetcher {
     requestBody: string | undefined,
     id: string,
   ): Promise<FetchedResponse> {
-    const started = Date.now();
+    // Time on the network only: every attempt and redirect hop from sending to answer,
+    // without the politeness waits and the pause before a retry.
+    let networkMs = 0;
     let current: URL;
     try {
       current = new URL(url);
       assertPublicUrl(current);
     } catch (error) {
-      return this.failure(url, url, started, error);
+      return this.failure(url, url, networkMs, error);
     }
 
     let retried = false;
     const hops: string[] = [];
     for (let hop = 0; hop <= this.maxRedirects; hop += 1) {
       let attempt = await this.attempt(current, method, extraHeaders, requestBody, id);
+      networkMs += attempt.ms;
       const delay = retryDelayFor(attempt);
       const rateLimitedAgain =
         !('error' in attempt) && attempt.response.status === 429 && this.persistentRateLimits > 0;
@@ -571,12 +580,13 @@ export class BudgetedFetcher implements Fetcher {
         retried = true;
         await sleep(delay);
         attempt = await this.attempt(current, method, extraHeaders, requestBody, id);
+        networkMs += attempt.ms;
       }
       if ('error' in attempt) {
         return this.failure(
           url,
           current.href,
-          started,
+          networkMs,
           attempt.error,
           hop,
           retried,
@@ -593,7 +603,7 @@ export class BudgetedFetcher implements Fetcher {
           hops.push(current.href);
           current = next;
         } catch (error) {
-          return this.failure(url, current.href, started, error, hop, retried);
+          return this.failure(url, current.href, networkMs, error, hop, retried);
         }
         continue;
       }
@@ -616,7 +626,7 @@ export class BudgetedFetcher implements Fetcher {
         bytes: read.bytes,
         truncated: read.truncated,
         redirects: hop,
-        durationMs: Date.now() - started,
+        durationMs: networkMs,
         fromCache: false,
         ...(read.error !== undefined ? { error: read.error } : {}),
         ...(retried ? { retried: true } : {}),
@@ -626,7 +636,7 @@ export class BudgetedFetcher implements Fetcher {
     return this.failure(
       url,
       current.href,
-      started,
+      networkMs,
       new Error(`more than ${this.maxRedirects} redirects`),
       this.maxRedirects,
       retried,
@@ -642,6 +652,10 @@ export class BudgetedFetcher implements Fetcher {
     id: string,
   ): Promise<Attempt> {
     await this.acquire(id);
+    // The clock starts when the request leaves, not before the politeness wait: a store is
+    // not slow because the scanner paused between two requests.
+    const sentAt = Date.now();
+    const elapsed = (): number => Date.now() - sentAt;
     const timeout = this.requestTimeoutMs();
     // The step's end, not the request timeout or the scan's deadline, sets this timeout.
     // When it fires, the store did not fail to answer: the step ran out, and the request
@@ -663,30 +677,31 @@ export class BudgetedFetcher implements Fetcher {
       });
     } catch (error) {
       if (outOfStep()) throw new StepDeadlineError('time');
-      return { error, timedOut: signal.aborted };
+      return { error, timedOut: signal.aborted, ms: elapsed() };
     }
     if (REDIRECT_STATUSES.has(response.status) && response.headers.get('location')) {
       await response.body?.cancel();
-      return { response, read: EMPTY_BODY };
+      return { response, read: EMPTY_BODY, ms: elapsed() };
     }
     if (method === 'HEAD') {
-      return { response, read: EMPTY_BODY };
+      return { response, read: EMPTY_BODY, ms: elapsed() };
     }
     try {
-      return { response, read: await readLimited(response, this.maxBodyBytes, current.href) };
+      const read = await readLimited(response, this.maxBodyBytes, current.href);
+      return { response, read, ms: elapsed() };
     } catch (error) {
       if (outOfStep()) throw new StepDeadlineError('time');
       // The body stream failed or timed out after the headers arrived; same outcome as
       // a failed request, and never an unhandled rejection cached for the whole scan. The
       // server did answer, so this is not a request that went unanswered.
-      return { error, timedOut: false };
+      return { error, timedOut: false, ms: elapsed() };
     }
   }
 
   private failure(
     url: string,
     finalUrl: string,
-    started: number,
+    durationMs: number,
     error: unknown,
     redirects = 0,
     retried = false,
@@ -703,7 +718,7 @@ export class BudgetedFetcher implements Fetcher {
       bytes: 0,
       truncated: false,
       redirects,
-      durationMs: Date.now() - started,
+      durationMs,
       fromCache: false,
       error: message,
       ...(retried ? { retried: true } : {}),

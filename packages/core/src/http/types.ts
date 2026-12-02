@@ -26,6 +26,11 @@ export interface FetchedResponse {
   bytes: number;
   truncated: boolean;
   redirects: number;
+  /**
+   * Time the request spent on the network: from sending it to having the answer, summed
+   * over redirect hops and a retry. The scanner's own politeness waits and the pause
+   * before a retry are not included, so this is how long the store took, not the scanner.
+   */
   durationMs: number;
   fromCache: boolean;
   /**
