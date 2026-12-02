@@ -823,6 +823,39 @@ export function refusalOf(home: FetchedResponse): HomeBlocked | undefined {
   };
 }
 
+/**
+ * A home page that sent nothing before the request timed out. A site that is down and a
+ * bot manager that drops requests from the scanner's network without answering look the
+ * same from here, so the reason says both.
+ */
+export function noResponseOf(home: FetchedResponse): HomeBlocked {
+  const seconds = Math.max(1, Math.round(home.durationMs / 1000));
+  return {
+    status: 0,
+    vendor: null,
+    challenge: false,
+    kind: 'no_response',
+    detail: `the home page sent no answer within ${String(seconds)} s${home.retried ? ' (two attempts)' : ''}. The site may be down or overloaded, or its bot protection may drop requests from the scanner's network without answering`,
+  };
+}
+
+/** A response for a request the scan chose not to send. */
+function notRequested(url: string, reason: string): FetchedResponse {
+  return {
+    url,
+    finalUrl: url,
+    status: 0,
+    headers: {},
+    body: '',
+    bytes: 0,
+    truncated: false,
+    redirects: 0,
+    durationMs: 0,
+    fromCache: false,
+    error: reason,
+  };
+}
+
 /** A home page that redirected to another registrable domain or to a consent or region gate. */
 export function redirectGateOf(home: FetchedResponse, input: URL): HomeBlocked | undefined {
   if (home.redirects === 0 && home.finalUrl === home.url) return undefined;
@@ -863,13 +896,18 @@ export async function resolveTarget(
   assertPublicUrl(input);
 
   const home = await fetcher.fetch(input.href);
-  if (home.status === 0) {
+  // No answer at all before the timeout is not the same as no site: some bot managers
+  // drop requests from networks they distrust without answering, while the same store
+  // answers others at once. It is reported, not guessed: the scan stops here and says
+  // what happened. A failed DNS lookup or a refused connection means there is no site.
+  const silent = home.status === 0 && home.timedOut === true ? noResponseOf(home) : undefined;
+  if (home.status === 0 && !silent) {
     throw new TargetUnreachableError(input.href, home.error ?? 'no response');
   }
   // A refusal (403, 429, a challenge page) is a finding, not an error: the site is up and
   // turns unverified clients away, which is what A2.4 reports. Anything else above 400
   // (404, 410, 5xx) means there is no site to scan at this address.
-  let blocked: HomeBlocked | undefined = refusalOf(home);
+  let blocked: HomeBlocked | undefined = silent ?? refusalOf(home);
   if (home.status >= 400 && !blocked) {
     throw new TargetUnreachableError(input.href, `HTTP ${home.status}`);
   }
@@ -892,11 +930,17 @@ export async function resolveTarget(
   emitProgress(options.onProgress, {
     type: 'phase',
     phase: 'home',
-    detail: blocked
-      ? `GET ${home.finalUrl} answered HTTP ${home.status}${blocked.vendor ? ` from ${blocked.vendor}` : ''}${blocked.kind === 'refused' || blocked.kind === 'challenge' ? '' : `: ${blocked.detail ?? ''}`}`
-      : `GET ${home.finalUrl} answered HTTP ${home.status}${platform === 'unknown' ? '' : `, ${platformLabel(platform) ?? platform} detected`}`,
+    detail: silent
+      ? `GET ${home.url} got no answer: ${silent.detail ?? ''}`
+      : blocked
+        ? `GET ${home.finalUrl} answered HTTP ${home.status}${blocked.vendor ? ` from ${blocked.vendor}` : ''}${blocked.kind === 'refused' || blocked.kind === 'challenge' ? '' : `: ${blocked.detail ?? ''}`}`
+        : `GET ${home.finalUrl} answered HTTP ${home.status}${platform === 'unknown' ? '' : `, ${platformLabel(platform) ?? platform} detected`}`,
   });
-  const robotsResponse = await fetcher.fetch(`${origin}/robots.txt`);
+  // A host that left the home page unanswered would leave robots.txt unanswered too, and
+  // every further request would wait out its timeout: nothing more is asked.
+  const robotsResponse = silent
+    ? notRequested(`${origin}/robots.txt`, 'not requested: the home page did not answer')
+    : await fetcher.fetch(`${origin}/robots.txt`);
   if (!blocked) {
     // A maintenance page served for every URL answers robots.txt with itself.
     const holding = detectHoldingPage(home, robotsResponse);
