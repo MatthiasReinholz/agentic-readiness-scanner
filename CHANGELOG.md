@@ -7,8 +7,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Security
 
 - **hono 4.13.17 and @hono/node-server 2.1.6** in the hosted scanner fix advisories for middleware that `mount()`, the RegExpRouter or a backslash in the path could bypass, `csrf()` missing hyperlink-auditing requests, form validation skipped for multipart bodies, an HTML injection in the `css` helper, and a crash on a reset socket during a WebSocket upgrade.
-- **fast-xml-parser 5.12.0** in `@agentic-readiness/core` and `@agentic-readiness/cli` fixes quadratic CPU use on unterminated stop-node tags.
-- **minimatch 11.0.10** in the development tooling fixes quadratic compile time for long wildcard patterns. It ships in no package.
+- **fast-xml-parser 5.12.1** in `@agentic-readiness/core` and `@agentic-readiness/cli` fixes two denial-of-service advisories: quadratic CPU use on unterminated stop-node tags, and a quadratic-time attribute scan in its XML validator.
+- **minimatch 11.0.10 and cross-spawn 7.1.2** in the development tooling fix quadratic compile time for long wildcard patterns and command injection when spawning batch files on Windows. Neither ships in a package.
 
 ### Changed
 
