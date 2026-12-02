@@ -15,6 +15,7 @@ import { SqlProgressStore } from './progress/sql.js';
 import { SqlResultStore, type SqlDatabase } from './store/sql.js';
 import { SqlTargetRegistry } from './targets/sql.js';
 import { SqlScanLimiter } from './rate-limit/sql.js';
+import { hostedWebBotAuth } from './web-bot-auth.js';
 
 interface FunctionsEnv extends Record<string, unknown> {
   DB: SqlDatabase;
@@ -33,8 +34,13 @@ function appFor(env: FunctionsEnv, requestUrl: string) {
   const mailer = createMailer(config.monitoring);
   const limiter = new SqlScanLimiter(env.DB);
   const jobs = new SqlScanJobStore(env.DB);
+  // Every request a scan sends is signed when the Space has a Web Bot Auth key.
+  const webBotAuth = hostedWebBotAuth(config);
+  const fetchFactory = () => webBotAuth.fetch((input, init) => fetch(input, init));
   const app = createApp({
     config,
+    webBotAuth,
+    fetchFactory,
     store,
     limiter,
     jobs,
@@ -44,7 +50,7 @@ function appFor(env: FunctionsEnv, requestUrl: string) {
     monitors: new SqlMonitorStore(env.DB),
     ...(mailer ? { mailer } : {}),
   });
-  app.route('/mcp', createMcpRoute({ config, store, history, limiter, jobs }));
+  app.route('/mcp', createMcpRoute({ config, store, history, limiter, jobs, fetchFactory }));
   cached = { app, db: env.DB };
   return app;
 }

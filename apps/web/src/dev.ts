@@ -17,6 +17,7 @@ import { MemoryMonitorStore } from './monitoring/memory.js';
 import { MemoryProgressStore } from './progress/memory.js';
 import { MemoryResultStore } from './store/memory.js';
 import { MemoryTargetRegistry } from './targets/memory.js';
+import { hostedWebBotAuth } from './web-bot-auth.js';
 
 const port = Number(process.env.PORT ?? 8787);
 const config = configFromEnv({
@@ -27,8 +28,13 @@ const config = configFromEnv({
 const store = new MemoryResultStore();
 const history = new MemoryHistoryStore();
 const mailer = createMailer(config.monitoring);
+// Signing needs an HTTPS base URL for the key directory, so it is off on plain localhost.
+const webBotAuth = hostedWebBotAuth(config);
+const fetchFactory = () => webBotAuth.fetch((input, init) => fetch(input, init));
 const app = createApp({
   config,
+  webBotAuth,
+  fetchFactory,
   store,
   targets: new MemoryTargetRegistry(),
   progress: new MemoryProgressStore(),
@@ -36,7 +42,7 @@ const app = createApp({
   monitors: new MemoryMonitorStore(),
   ...(mailer ? { mailer } : {}),
 });
-app.route('/mcp', createMcpRoute({ config, store, history }));
+app.route('/mcp', createMcpRoute({ config, store, history, fetchFactory }));
 
 // Static files that Spacefast serves from dist/ in production: public/ as is, and the
 // Inter files straight from the package (build.mjs copies them to dist/fonts).

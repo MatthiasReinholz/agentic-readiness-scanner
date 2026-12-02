@@ -23,3 +23,4 @@ Short records of the decisions that shaped the project, in the order they were m
 - [0019 The scanner recognises 13 platforms and runs checks for the one it finds](0019-platform-specific-checks.md)
 - [0020 Crawlers live in one registry as catalog data, and the scanner still never impersonates them](0020-crawler-registry.md)
 - [0021 Technology checks record how a store is built on its platform, never scored](0021-technology-checks.md)
+- [0022 The hosted scanner signs its requests with Web Bot Auth](0022-web-bot-auth.md)

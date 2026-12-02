@@ -172,7 +172,7 @@ docs/              architecture, scoring, checks (generated), hosting, security 
 
 Design rules every change must respect:
 
-- **Public signals only, fetched honestly.** Nothing needs credentials. Every request names the scanner as `AgenticReadinessScanner/<version>`, obeys robots.txt for that name and never impersonates another agent ([decision 0010](docs/decisions/0010-honest-fetch.md)).
+- **Public signals only, fetched honestly.** Nothing needs credentials. Every request names the scanner as `AgenticReadinessScanner/<version>`, obeys robots.txt for that name and never impersonates another agent ([decision 0010](docs/decisions/0010-honest-fetch.md)). The hosted scanner also signs its requests with Web Bot Auth, so a store's bot protection can verify it and let it through on purpose ([decision 0022](docs/decisions/0022-web-bot-auth.md)).
 - **The catalog is data.** A check's title, weight, dependencies, spec URLs and fix live in `packages/catalog`, not in code. A check without a public spec URL does not ship.
 - **One check, one question, one fix.** A check returns a verdict and evidence. The runner skips checks whose dependency failed. A check that is not implemented says so.
 - **Deterministic.** Product pages are sampled with a seed taken from the hostname, and checks run in a fixed order. The result records the catalog and scoring versions, so two reports can be compared.

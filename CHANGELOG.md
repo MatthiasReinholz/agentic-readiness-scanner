@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **The hosted scanner signs its requests with Web Bot Auth** (decision 0022). With the Space secret `WEB_BOT_AUTH_PRIVATE_KEY` (an Ed25519 private JWK) set, every request carries a `Signature-Agent` pointing at the scanner's key directory and an HTTP Message Signature (RFC 9421) over the host and that header, following draft-ietf-webbotauth-httpsig-protocol-01. Bot managers that verify signed agents, such as Cloudflare and DataDome, can then verify the scanner, and a store owner can allow it on purpose. The User-Agent stays `AgenticReadinessScanner`; the signature proves it and never replaces it. The CLI and the local MCP server do not sign.
+- **The key directory** at `/.well-known/http-message-signatures-directory`, served as `application/http-message-signatures-directory+json` and itself signed. `WEB_BOT_AUTH_PREVIOUS_PUBLIC_KEYS` keeps old public keys published during a rotation. `apps/web/scripts/web-bot-auth-key.mjs` generates a key without printing the private part.
+- **`createWebBotAuthSigner`, `withWebBotAuth` and `jwkThumbprint`** in `@agentic-readiness/core`, Web Crypto only.
+
 ### Fixed
 
 - **A store whose home page never answers gets a report within one step instead of a timeout error after a minute.** Some bot managers drop requests from the hosted scanner's network without answering, while answering other networks at once (coop.ch answers a local scan with a DataDome 403 in under a second, and the hosted scanner not at all). The request waited its timeout, its retry was cut off by the end of the step and sent again in the next one, and the scan ended after about 64 seconds with "not reachable: TimeoutError". Now:

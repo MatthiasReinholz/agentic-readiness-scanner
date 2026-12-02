@@ -1,4 +1,6 @@
 /** Runtime configuration, read from environment variables on the host. */
+import { webBotAuthFromEnv, type WebBotAuthConfig } from './web-bot-auth.js';
+
 export type MailProvider = 'brevo' | 'resend' | 'console';
 
 export interface MonitoringConfig {
@@ -55,6 +57,8 @@ export interface AppConfig {
   monitoring: MonitoringConfig;
   /** Bearer token for the owner's export endpoints under /internal/export; null disables them. */
   adminToken: string | null;
+  /** The Web Bot Auth signing key and any keys still published during a rotation; null signs nothing. */
+  webBotAuth: WebBotAuthConfig | null;
 }
 
 function mailProvider(env: Record<string, string | undefined>): MailProvider | null {
@@ -97,5 +101,6 @@ export function configFromEnv(
       batchSize: positiveInt('MONITOR_BATCH_SIZE', env.MONITOR_BATCH_SIZE, 10),
     },
     adminToken: env.ADMIN_TOKEN?.trim() ? env.ADMIN_TOKEN.trim() : null,
+    webBotAuth: webBotAuthFromEnv(env),
   };
 }
