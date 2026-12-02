@@ -562,3 +562,38 @@ describe('a server that never answers', () => {
     expect(response.timedOut).toBeUndefined();
   });
 });
+
+describe('response time', () => {
+  it('counts the time on the network, not the politeness wait before it', async () => {
+    // The store answers at once; the scanner waits 300 ms between two requests.
+    const fetcher = new BudgetedFetcher({
+      minIntervalMs: 300,
+      fetch: () => Promise.resolve(new Response('ok')),
+    });
+    await fetcher.fetch('https://shop.example/a');
+    const second = await fetcher.fetch('https://shop.example/b');
+    expect(second.durationMs).toBeLessThan(100);
+  });
+
+  it('counts a slow answer and the retry it took, but not the pause before the retry', async () => {
+    let calls = 0;
+    const fetcher = new BudgetedFetcher({
+      minIntervalMs: 0,
+      fetch: () => {
+        calls += 1;
+        return calls === 1
+          ? Promise.reject(new TypeError('fetch failed'))
+          : new Promise((resolve) =>
+              setTimeout(() => {
+                resolve(new Response('ok'));
+              }, 120),
+            );
+      },
+    });
+    const response = await fetcher.fetch('https://shop.example/');
+    expect(response.retried).toBe(true);
+    // 120 ms of answering, without the 500 ms pause before the retry.
+    expect(response.durationMs).toBeGreaterThanOrEqual(100);
+    expect(response.durationMs).toBeLessThan(400);
+  });
+});

@@ -140,7 +140,9 @@ describe('server-rendered discovery and sharing metadata', () => {
   it('renders indexable reports from stored scores with alternate machine formats', async () => {
     const store = new MemoryResultStore();
     await store.put(storedScan());
-    const app = createApp({ config, store });
+    // A clock next to the scan date: reports expire after the retention period, and a test
+    // reading the real date would start failing a month after the fixture was scanned.
+    const app = createApp({ config, store, now: () => new Date('2026-11-03T12:00:00Z') });
     const url = `${config.baseUrl}/r/${id}`;
     const response = await app.request(`/r/${id}`);
     expect(response.headers.get('x-robots-tag')).toBe('index, follow, max-image-preview:large');
